@@ -1,0 +1,10 @@
+# This folder is a personal topic folder; only the app and its site are published.
+/*
+!/.gitignore
+!/.github/
+!/LICENSE
+!/App/
+!/Site/
+
+# Personal design notes stay out of the public repo.
+/App/Design.md

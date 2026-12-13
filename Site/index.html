@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HealthExport</title>
+<meta name="description" content="HealthExport is a personal Android app that exports health data from Health Connect to CSV files in your own Google Drive.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>HealthExport</h1>
+<p class="lead">A personal Android app that exports health data from Health Connect to CSV files in your own Google Drive.</p>
+
+<h2>What it does</h2>
+<p>HealthExport reads health data that other apps (such as Samsung Health) have saved in Android's Health Connect, summarises it, and writes it as plain CSV files to a folder called <code>HealthExport data</code> in your Google Drive. You can then open the files on any computer, in a spreadsheet or another tool.</p>
+<p>It exports:</p>
+<ul>
+<li>Steps, as a daily total</li>
+<li>Heart rate, as hourly and daily summaries</li>
+<li>Weight readings</li>
+<li>Blood pressure readings</li>
+<li>Sleep, one row per night with time in each sleep stage</li>
+<li>Exercise sessions</li>
+<li>Blood oxygen (SpO2), as daily summaries</li>
+</ul>
+
+<h2>How it works</h2>
+<ul>
+<li>It exports once a day, at a time you choose, and again whenever you tap <strong>Export now</strong>.</li>
+<li>Each run rereads the last 7 days, so it picks up a watch that syncs late and any edits you make.</li>
+<li>Each run is logged in <code>export_log.csv</code>, and a failed run shows a notification.</li>
+<li>It only reads from Health Connect and never writes to it.</li>
+</ul>
+
+<h2>Your data</h2>
+<p>Your health data goes only to your own Google Drive. HealthExport has no servers and uses no analytics, crash reporting or advertising. Its Google Drive permission lets it see only the files it created, not the rest of your Drive. See the <a href="privacy.html">privacy policy</a> for the details.</p>
+
+<h2>Status</h2>
+<p>HealthExport is a personal project. It isn't on the Google Play Store. The source code is on <a href="https://github.com/HisRoyalRedness/healthexport">GitHub</a>.</p>
+</main>
+<footer>
+<a href="privacy.html">Privacy policy</a>
+</footer>
+</body>
+</html>
