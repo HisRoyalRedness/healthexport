@@ -43,12 +43,15 @@ class Exporter(private val context: Context) {
         val rb = RowBuilder(zone)
         val daily = reader.daily(windowStart, today.plusDays(1))
         val sleep = reader.sleep(sleepFrom, now)
+        val weights = reader.weights(from, now)
+        val bp = reader.bloodPressure(from, now)
         val tables = linkedMapOf(
+            ExportFiles.SUMMARY to rb.summaryRows(daily, weights, bp, sleep),
             ExportFiles.STEPS to rb.stepsRows(daily),
             ExportFiles.HR_DAILY to rb.hrDailyRows(daily),
             ExportFiles.HR_HOURLY to rb.hrHourlyRows(reader.hourlyHeartRate(windowStart, now)),
-            ExportFiles.WEIGHT to rb.weightRows(reader.weights(from, now)),
-            ExportFiles.BP to rb.bpRows(reader.bloodPressure(from, now)),
+            ExportFiles.WEIGHT to rb.weightRows(weights),
+            ExportFiles.BP to rb.bpRows(bp),
             ExportFiles.SLEEP to rb.sleepRows(sleep),
             ExportFiles.EXERCISE to rb.exerciseRows(reader.exercise(from, now)),
             ExportFiles.SPO2 to rb.spo2Rows(reader.spo2(sleepFrom, now), sleep),

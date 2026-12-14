@@ -138,4 +138,69 @@ class CoreTest {
         )
         assertEquals(listOf(listOf("2026-11-11", "3809", SAMSUNG_HEALTH)), rows)
     }
+
+    private fun bp(s: String, sys: Double, dia: Double) = BpReading(t(s), sys, dia, "", "", OMRON_CONNECT)
+
+    @Test
+    fun summaryAveragesFirstBpPairRoundingHalfUp() {
+        // 2026-12-14: 139/76 and 130/77 eight minutes apart -> 134.5/76.5 -> 135/77.
+        val row = rb.summaryRows(
+            listOf(DailyAgg(LocalDate.of(2026, 12, 14), 4626, null, null, null, null)),
+            listOf(WeightReading(t("2026-12-14T07:03:43"), 110.5, SAMSUNG_HEALTH)),
+            listOf(bp("2026-12-14T07:08:27", 139.0, 76.0), bp("2026-12-14T07:16:22", 130.0, 77.0)),
+            emptyList(),
+        ).single()
+        assertEquals(
+            listOf("2026-12-14", "110.50", "07:03", "135", "77", "2", "07:08;07:16", "4626", "", "", ""),
+            row,
+        )
+    }
+
+    @Test
+    fun summaryShowsSingleBpWithCountOne() {
+        val row = rb.summaryRows(emptyList(), emptyList(), listOf(bp("2026-12-13T06:50:19", 118.0, 70.0)), emptyList())
+            .single()
+        assertEquals(listOf("118", "70", "1", "06:50"), row.subList(3, 7))
+    }
+
+    @Test
+    fun summaryUsesOnlyFirstBpGroupAndFirstWeight() {
+        val row = rb.summaryRows(
+            emptyList(),
+            listOf(
+                WeightReading(t("2026-12-15T18:00:00"), 111.2, SAMSUNG_HEALTH),
+                WeightReading(t("2026-12-15T07:00:00"), 110.4, SAMSUNG_HEALTH),
+            ),
+            listOf(
+                bp("2026-12-15T07:00:00", 130.0, 80.0),
+                bp("2026-12-15T07:30:00", 134.0, 82.0), // 30 min after the first: same group
+                bp("2026-12-15T07:31:00", 150.0, 90.0), // 31 min: not in the group
+                bp("2026-12-15T19:00:00", 140.0, 88.0), // evening: ignored
+            ),
+            emptyList(),
+        ).single()
+        assertEquals(listOf("2026-12-15", "110.40", "07:00", "132", "81", "2", "07:00;07:30"), row.subList(0, 7))
+    }
+
+    @Test
+    fun summaryUsesLongestSleepEndingThatDay() {
+        val night = SleepSession(t("2026-12-14T22:40:00"), t("2026-12-15T06:10:00"), emptyList(), SAMSUNG_HEALTH)
+        val nap = SleepSession(t("2026-12-15T14:00:00"), t("2026-12-15T14:40:00"), emptyList(), SAMSUNG_HEALTH)
+        val row = rb.summaryRows(emptyList(), emptyList(), emptyList(), listOf(nap, night)).single()
+        assertEquals(listOf("2026-12-15", "", "", "", "", "", "", "", "450", "22:40", "06:10"), row)
+    }
+
+    @Test
+    fun summaryHasOneSortedRowPerDayWithAnyData() {
+        val rows = rb.summaryRows(
+            listOf(
+                DailyAgg(LocalDate.of(2026, 12, 13), 14332, null, null, null, null),
+                DailyAgg(LocalDate.of(2026, 12, 12), null, null, null, null, null),
+            ),
+            listOf(WeightReading(t("2026-12-14T07:03:00"), 110.5, SAMSUNG_HEALTH)),
+            emptyList(),
+            emptyList(),
+        )
+        assertEquals(listOf("2026-12-13", "2026-12-14"), rows.map { it[0] })
+    }
 }

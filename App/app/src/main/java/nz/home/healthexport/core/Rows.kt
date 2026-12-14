@@ -30,6 +30,10 @@ object ExportFiles {
     val SPO2 = "spo2_daily.csv" to listOf(
         "date", "avg_pct", "min_pct", "readings", "overnight_avg_pct", "overnight_min_pct", "source",
     )
+    val SUMMARY = "daily_summary.csv" to listOf(
+        "date", "weight_kg", "weight_time", "bp_systolic", "bp_diastolic", "bp_readings", "bp_times",
+        "steps", "sleep_asleep_min", "sleep_bedtime", "sleep_wake_time",
+    )
     val LOG = "export_log.csv" to
         listOf("run_time", "trigger", "result", "window_start", "rows_written", "message")
 }
@@ -42,6 +46,9 @@ class RowBuilder(private val zone: ZoneId) {
             .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
     fun date(t: Instant): LocalDate = t.atZone(zone).toLocalDate()
+
+    /** Local clock time as HH:mm. */
+    fun clock(t: Instant): String = t.atZone(zone).toLocalTime().format(HHMM)
 
     fun stepsRows(days: List<DailyAgg>): List<List<String>> =
         days.filter { it.steps != null }
@@ -84,16 +91,10 @@ class RowBuilder(private val zone: ZoneId) {
     /** One row per sleep session, dated by the local day it ended (the wake-up day). */
     fun sleepRows(sessions: List<SleepSession>): List<List<String>> =
         sessions.sortedBy { it.start }.map { s ->
-            fun minutes(vararg kinds: StageKind): Long =
-                s.stages.filter { it.kind in kinds }
-                    .sumOf { Duration.between(it.start, it.end).toMinutes() }
+            fun minutes(vararg kinds: StageKind): Long = stageMinutes(s, *kinds)
 
             val hasStages = s.stages.isNotEmpty()
-            val asleep = if (hasStages) {
-                minutes(StageKind.LIGHT, StageKind.DEEP, StageKind.REM, StageKind.ASLEEP)
-            } else {
-                Duration.between(s.start, s.end).toMinutes()
-            }
+            val asleep = asleepMinutes(s)
             val detailed = s.stages.any { it.kind in setOf(StageKind.LIGHT, StageKind.DEEP, StageKind.REM) }
             listOf(
                 date(s.end).toString(), timestamp(s.start), timestamp(s.end),
@@ -137,12 +138,78 @@ class RowBuilder(private val zone: ZoneId) {
             )
         }
 
+    /**
+     * One row per local day with any of weight, blood pressure, steps or sleep: the figures the
+     * Health logs take, so logging is a straight copy.
+     * - Weight: the day's first weigh-in.
+     * - Blood pressure: the day's first group, i.e. the first reading plus any others within
+     *   [BP_GROUP_MINUTES] of it, averaged and rounded half up to a whole mmHg. A single reading
+     *   is shown with a count of 1. Later readings stay in blood_pressure.csv only.
+     * - Steps: the Samsung Health daily total.
+     * - Sleep: the longest sleep session ending that day, so naps are left out.
+     */
+    fun summaryRows(
+        days: List<DailyAgg>,
+        weights: List<WeightReading>,
+        bp: List<BpReading>,
+        sleep: List<SleepSession>,
+    ): List<List<String>> {
+        val stepsByDay = days.filter { it.steps != null }.associate { it.date to it.steps!! }
+        val weightByDay = weights.groupBy { date(it.time) }.mapValues { (_, ws) -> ws.minBy { it.time } }
+        val bpByDay = dedupBloodPressure(bp).groupBy { date(it.time) }.mapValues { (_, rs) -> firstBpGroup(rs) }
+        val sleepByDay = sleep.groupBy { date(it.end) }
+            .mapValues { (_, ss) -> ss.maxBy { Duration.between(it.start, it.end) } }
+
+        val dates = (stepsByDay.keys + weightByDay.keys + bpByDay.keys + sleepByDay.keys).toSortedSet()
+        return dates.map { day ->
+            val w = weightByDay[day]
+            val g = bpByDay[day]
+            val s = sleepByDay[day]
+            listOf(
+                day.toString(),
+                w?.let { fmt(it.kg, 2) } ?: "",
+                w?.let { clock(it.time) } ?: "",
+                g?.let { rs -> rs.map { it.systolic }.average().roundToLong().toString() } ?: "",
+                g?.let { rs -> rs.map { it.diastolic }.average().roundToLong().toString() } ?: "",
+                g?.size?.toString() ?: "",
+                g?.joinToString(";") { clock(it.time) } ?: "",
+                stepsByDay[day]?.toString() ?: "",
+                s?.let { asleepMinutes(it).toString() } ?: "",
+                s?.let { clock(it.start) } ?: "",
+                s?.let { clock(it.end) } ?: "",
+            )
+        }
+    }
+
     private fun str(v: Long?): String = v?.toString() ?: ""
 
     companion object {
+        /** Blood pressure readings within this many minutes of the day's first reading are one group. */
+        const val BP_GROUP_MINUTES = 30L
+
+        private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
         fun fmt(v: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", v)
     }
 }
+
+/** The first reading of a day's readings plus any others within [RowBuilder.BP_GROUP_MINUTES] of it. */
+private fun firstBpGroup(readings: List<BpReading>): List<BpReading> {
+    val sorted = readings.sortedBy { it.time }
+    val first = sorted.first().time
+    return sorted.filter { Duration.between(first, it.time).toMinutes() <= RowBuilder.BP_GROUP_MINUTES }
+}
+
+private fun stageMinutes(s: SleepSession, vararg kinds: StageKind): Long =
+    s.stages.filter { it.kind in kinds }.sumOf { Duration.between(it.start, it.end).toMinutes() }
+
+/** Minutes asleep: the sleep stages if recorded, else the whole session. */
+private fun asleepMinutes(s: SleepSession): Long =
+    if (s.stages.isNotEmpty()) {
+        stageMinutes(s, StageKind.LIGHT, StageKind.DEEP, StageKind.REM, StageKind.ASLEEP)
+    } else {
+        Duration.between(s.start, s.end).toMinutes()
+    }
 
 /**
  * Blood pressure readings with the same minute and the same values from different apps are one
